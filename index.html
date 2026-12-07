@@ -1,0 +1,305 @@
+ <!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Bourgogne – The Vineyard Quiz</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;background:#f4efe5;color:#422b32;font-family:Arial,sans-serif}
+
+header{background:#542638;color:white;padding:28px 20px}
+
+h1{font:32px Georgia;margin:12px 0}
+
+main{max-width:750px;margin:auto;padding:16px}
+
+.panel{background:#fffaf2;border:1px solid #d9cdbd;border-radius:12px;padding:16px;margin-bottom:14px}
+
+button,select{font-size:16px;padding:12px;border:1px solid #c9b8ae;border-radius:8px;background:white;color:#542638;margin:4px;cursor:pointer}
+
+.primary{background:#542638;color:white}
+
+h2{font:28px Georgia;margin:10px 0}
+
+svg{width:100%;height:auto;background:#e9e5d6;border-radius:10px;touch-action:manipulation}
+
+polygon{stroke:#fffaf2;stroke-width:2;cursor:pointer}
+
+text{pointer-events:none}
+
+small{color:#796c65}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+<div>ATLAS · CLIMATS · QUIZ</div>
+
+<h1>Bourgogne – The Vineyard Quiz</h1>
+
+<div>Discover Burgundy, one vineyard at a time.</div>
+
+</header>
+
+<main>
+
+<div class="panel">
+
+<select id="village">
+
+<option>Puligny-Montrachet</option>
+
+<option>Vosne-Romanée</option>
+
+<option>Chambolle-Musigny</option>
+
+</select>
+
+<button class="primary" onclick="start()">New game</button>
+
+<button onclick="study()">Study mode</button>
+
+</div>
+
+<div class="panel">
+
+<small>LOCATE THE VINEYARD</small>
+
+<h2 id="question"></h2>
+
+<p id="score"></p>
+
+<p id="feedback" aria-live="polite"></p>
+
+<button id="next" onclick="next()" hidden>Next question</button>
+
+</div>
+
+<svg id="map" viewBox="0 0 360 400"></svg>
+
+<p><small>Gold: Premier Cru · Purple: Grand Cru</small></p>
+
+<p><small>Prototype: schematic practice maps, not verified geographical boundaries.</small></p>
+
+</main>
+
+<script>
+
+const data={
+
+"Puligny-Montrachet":[
+
+["Chevalier-Montrachet","G","65,65 155,45 175,100 85,120"],
+
+["Montrachet","G","85,120 175,100 195,155 105,175"],
+
+["Bâtard-Montrachet","G","105,175 195,155 215,220 125,240"],
+
+["Bienvenues-Bâtard-Montrachet","G","195,155 250,145 270,205 215,220"],
+
+["Les Pucelles","P","250,145 315,130 335,190 270,205"],
+
+["Les Caillerets","P","155,45 235,30 255,85 175,100"]
+
+],
+
+"Vosne-Romanée":[
+
+["Richebourg","G","70,65 175,45 185,115 80,135"],
+
+["Romanée-Conti","G","185,115 250,105 260,160 195,170"],
+
+["La Romanée","G","80,135 185,115 195,170 90,190"],
+
+["La Grande Rue","G","90,190 195,170 205,205 100,225"],
+
+["La Tâche","G","100,225 205,205 230,300 125,320"],
+
+["Romanée-Saint-Vivant","G","250,105 320,95 340,195 260,210"]
+
+],
+
+"Chambolle-Musigny":[
+
+["Bonnes-Mares","G","65,45 180,30 200,100 85,115"],
+
+["Les Fuées","P","85,115 200,100 210,145 95,160"],
+
+["Les Cras","P","200,100 290,85 310,140 210,145"],
+
+["Les Charmes","P","110,185 220,165 240,220 130,240"],
+
+["Les Amoureuses","P","150,250 265,225 280,280 165,305"],
+
+["Musigny","G","55,240 150,220 165,305 75,330"]
+
+]};
+
+const el=id=>document.getElementById(id);
+
+let items=[],order=[],position=0,points=0,errors=0,done=false,learning=false;
+
+function start(){
+
+items=data[el("village").value];
+
+order=items.map((_,i)=>i);
+
+for(let i=order.length-1;i>0;i--){
+
+let j=Math.floor(Math.random()*(i+1));
+
+[order[i],order[j]]=[order[j],order[i]];
+
+}
+
+position=0;points=0;learning=false;
+
+round();
+
+}
+
+function draw(){
+
+let svg=el("map");
+
+svg.innerHTML="";
+
+const ns="http://www.w3.org/2000/svg";
+
+items.forEach((v,i)=>{
+
+let p=document.createElementNS(ns,"polygon");
+
+p.setAttribute("points",v[2]);
+
+p.setAttribute("fill",v[1]==="G"?"#aa7b9b":"#d6b66e");
+
+p.addEventListener("click",()=>choose(i,p));
+
+svg.appendChild(p);
+
+if(learning){
+
+let coords=v[2].split(" ").map(s=>s.split(",").map(Number));
+
+let t=document.createElementNS(ns,"text");
+
+t.setAttribute("x",coords.reduce((a,b)=>a+b[0],0)/coords.length);
+
+t.setAttribute("y",coords.reduce((a,b)=>a+b[1],0)/coords.length);
+
+t.setAttribute("font-size","8");
+
+t.setAttribute("text-anchor","middle");
+
+t.textContent=v[0];
+
+svg.appendChild(t);
+
+}
+
+});
+
+}
+
+function round(){
+
+errors=0;done=false;
+
+el("feedback").textContent="";
+
+el("next").hidden=true;
+
+el("score").textContent="Score: "+points+" / "+items.length;
+
+if(position>=order.length){
+
+done=true;
+
+el("question").textContent="Quiz complete!";
+
+el("feedback").textContent=points+" correct on the first attempt.";
+
+return;
+
+}
+
+el("question").textContent=items[order[position]][0];
+
+draw();
+
+}
+
+function choose(i,p){
+
+if(learning||done)return;
+
+if(i===order[position]){
+
+p.setAttribute("fill","#559669");
+
+done=true;
+
+if(errors===0)points++;
+
+el("score").textContent="Score: "+points+" / "+items.length;
+
+el("feedback").textContent="Correct!";
+
+el("next").hidden=false;
+
+}else{
+
+errors++;
+
+p.setAttribute("fill","#cf7770");
+
+el("feedback").textContent="Not quite. Try again!";
+
+}
+
+}
+
+function next(){position++;round()}
+
+function study(){
+
+items=data[el("village").value];
+
+learning=true;done=true;
+
+el("question").textContent="Study mode";
+
+el("feedback").textContent="Explore the vineyard names.";
+
+el("score").textContent="";
+
+el("next").hidden=true;
+
+draw();
+
+}
+
+el("village").addEventListener("change",start);
+
+start();
+
+</script>
+
+</body>
+
+</html>
